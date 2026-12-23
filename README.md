@@ -5,7 +5,7 @@
 ## 發布到 GitHub Pages
 
 1. 解壓縮網站 ZIP。在 GitHub 建立儲存庫，將解壓後的內容放到 main 分支根目錄。確認 index.html 位於根目錄，保留所有資料夾、圖示及授權檔。
-2. 開啟儲存庫 Settings → Pages，在 Build and deployment 選擇 Deploy from a branch，再選 main 和 / (root)，按 Save。
+2. 開啟儲存庫 Settings → Pages，在 Build and deployment 選擇 Deploy from a branch，再選發布分支和 / (root)（本專案使用 gh-pages），按 Save。
 3. 部署完成後，從 Pages 提供的 HTTPS 網址進入。在支援安裝的瀏覽器選擇「安裝應用程式」，iPhone 和 iPad 可用 Safari 的「分享」→「加入主畫面」。
 
 本機可在專案目錄執行 `python3 -m http.server 8000 --bind 127.0.0.1`，再開啟 http://localhost:8000/ 。直接雙擊 HTML 可能因瀏覽器安全限制無法讀取 JSON 或註冊 Service Worker。
@@ -17,8 +17,16 @@
 - 拖曳環顧，雙指或滾輪縮放。使用底部縮圖或「所有足跡」切換場景。按畫面上的相機即可看特寫。
 - 點右上角鉛筆新增足跡，選擇 2:1 等距柱狀投影的完整全景 JPG、PNG 或 WebP。新增時只產生一張 400 × 200 預覽。原圖及特寫直接沿用輸入檔案的位元組。
 - 將想要的構圖移到畫面中心，按鉛筆 → 編輯這一站。可設定開場視角或加入一張中心特寫。重複操作能加入多個特寫。更換主圖後，請檢查舊特寫的位置。
-- 所有變更只暫存在分頁記憶體中。離開前按鉛筆 → 匯出完整網站 ZIP，確認下載成功。解壓後用新網站內容更新儲存庫，手動移除已不使用的舊照片。匯出需要讀取所有保留的照片，建議在連線良好、記憶體充足的電腦上操作。
+- 所有變更只暫存在分頁記憶體中。離開前按鉛筆 → 儲存到 Google 雲端硬碟或匯出完整網站 ZIP，確認下載成功。只有打算公開照片時才解壓並用新網站內容更新儲存庫，手動移除已不使用的舊照片。匯出需要讀取所有保留的照片，建議在連線良好、記憶體充足的電腦上操作。
 - 也可直接修改 data/trips.json。最外層為非空陣列，依顯示順序排列。title、place、date（YYYY-MM-DD）、mood 為文字。photo 和 thumb 皆以 ./photos/ 開頭。yaw、pitch、hfov 為初始水平角、俯仰角、水平視野角，手機直向時會限制過廣的開場視野。hotspots 為陣列，每筆含 title、photo、yaw、pitch，無特寫請填 []。
+
+## Google 雲端硬碟備份
+
+按鉛筆 → 儲存到 Google 雲端硬碟。每次會將整份相簿打包成獨立的 ZIP，保留原圖。網站不會自動同步，儲存到 Drive 也不會修改公開網站。
+
+- 手機支援分享 ZIP 時，點分享並在系統選單中選 Google Drive 及目的地。桌機可選 Drive 電腦版同步的資料夾。若沒有這些選項，請下載 ZIP 並在 Drive 中上傳。請確認雲端已出現檔案再離開。
+- 直接上傳選項需要先在 [Google Cloud](https://console.cloud.google.com/) 啟用 Google Drive API、設定 Google Auth Platform 同意畫面（測試狀態請加入自己的帳號），建立網頁應用程式 OAuth 用戶端，將 https://gene12030920.github.io 設為已授權的 JavaScript 來源。只在相簿填入公開的用戶端 ID，請勿輸入密鑰。ID 記在本機瀏覽器，存取權杖只在本次上傳時使用。授權範圍為 drive.file，每次建立一個新檔於「我的雲端硬碟」根目錄。其他裝置可以使用相同用戶端 ID。
+- 讀回時，點鉛筆 → 從備份開啟相簿，從裝置的 Drive 選擇器或下載位置選取完整 ZIP，無須解壓。請使用本站原樣匯出的 ZIP。讀回僅在本分頁有效，編輯後請再次備份。
 
 ## 載入與離線
 

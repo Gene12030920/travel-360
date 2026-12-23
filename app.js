@@ -32,7 +32,7 @@ async function firstVisitPhoto(path,signal){
   if(!response.ok)throw Error(path);
   const copy=response.clone();
   navigator.serviceWorker.ready.then(async registration=>{
-    const cache=await caches.open('travel:'+registration.scope+'|v1');
+    const cache=await caches.open('travel:'+registration.scope+'|v2');
     await cache.put(path,copy);
   }).catch(()=>{});
   return URL.createObjectURL(await response.blob());
@@ -189,7 +189,7 @@ function action(title,handler,cls){
 $('#manage').onclick=()=>{
   const row=element('div',null,'row');
   row.append(action('編輯這一站',()=>edit(false)),action('＋ 新增足跡',()=>edit(true),'primary'));
-  modal('管理相簿',row,element('small','先拖曳全景到喜歡的視角，就能在編輯時設定開場畫面，或在畫面中心加入特寫。變更僅保留到本頁關閉。'),action('匯出完整網站 ZIP',exportSite));
+  modal('管理相簿',row,element('small','先拖曳全景到喜歡的視角，就能在編輯時設定開場畫面，或在畫面中心加入特寫。變更僅保留到本頁關閉。'),action('儲存到 Google 雲端硬碟',prepareDrive,'primary'),action('從備份開啟相簿',openBackup),action('匯出完整網站 ZIP',exportSite));
 };
 function saveFile(file,suffix=''){
   const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
@@ -251,7 +251,7 @@ function edit(add){
       else trips[current]=updated;
       dirty=true;
       rebuild(add?trips.length-1:current);
-      notify('已暫存，離開前請匯出 ZIP');
+      notify('已暫存，請到管理相簿儲存到雲端或匯出 ZIP');
     }catch(err){alert(err.message)}
     finally{e.submitter.disabled=false}
   };
@@ -261,10 +261,7 @@ async function read(path){
   if(!res.ok)throw Error(path);
   return res;
 }
-async function exportSite(e){
-  const b=e.currentTarget;
-  b.disabled=true;
-  try{
+async function packAlbum(b){
     const assets=new Set(['index.html','style.css','app.js','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
     for(const t of trips)for(const p of [t.photo,t.thumb,...t.hotspots.map(h=>h.photo)])assets.add(p);
     const files={'data/trips.json':fflate.strToU8(JSON.stringify(trips,null,2))};
@@ -274,11 +271,20 @@ async function exportSite(e){
       const data=uploads.get(path)?.file||await read(path);
       files[path.slice(2)]=new Uint8Array(await data.arrayBuffer());
     }
-    const a=element('a');
-    a.download='travel-360.zip';
-    a.href=URL.createObjectURL(new Blob([fflate.zipSync(files,{level:0})],{type:'application/zip'}));
-    a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    return new File([fflate.zipSync(files,{level:0})],'travel-360-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.zip',{type:'application/zip'});
+}
+function download(file){
+  const a=element('a');
+  a.download=file.name;
+  a.href=URL.createObjectURL(file);
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+async function exportSite(e){
+  const b=e.currentTarget;
+  b.disabled=true;
+  try{
+    download(await packAlbum(b));
     dirty=false;
   }catch{alert('打包失敗，請檢查網路、檔案路徑和可用記憶體。')}
   finally{b.disabled=false;b.textContent='匯出完整網站 ZIP'}
@@ -289,3 +295,162 @@ read('./data/trips.json').then(r=>r.json()).then(data=>{
   trips=data;
   rebuild(0);
 }).catch(()=>notify('相簿無法開啟，請確認 data/trips.json 與網站連線。',30000));
+
+// Drive backups are snapshots. No private file or credential is sent to GitHub.
+async function prepareDrive(e){
+  const b=e.currentTarget;
+  b.disabled=true;
+  let file;
+  try{file=await packAlbum(b)}
+  catch{alert('備份打包失敗，請檢查網路和裝置可用記憶體。');return}
+  finally{b.disabled=false;b.textContent='儲存到 Google 雲端硬碟'}
+  if(!panel.open||!b.isConnected)return;
+  const info=element('small','備份含原圖、特寫與旅程資料，共 '+(file.size/1048576).toFixed(1)+' MB。請在分享或儲存視窗選擇 Google 雲端硬碟，並確認上傳完成。');
+  const choices=[info];
+  function option(label,save){
+    choices.push(action(label,async()=>{
+      try{
+        await save();
+        info.textContent='請在 Google 雲端硬碟確認已存入 '+file.name;
+      }catch(err){if(err.name!=='AbortError')info.textContent='此裝置無法使用這個方式，請改用下載後上傳。'}
+    }));
+  }
+  if(navigator.canShare?.({files:[file]}))option('分享檔案至 Drive',()=>navigator.share({files:[file]}));
+  if(window.showSaveFilePicker)option('另存到電腦的 Drive 同步資料夾',async()=>{
+    const handle=await showSaveFilePicker({suggestedName:file.name});
+    const writer=await handle.createWritable();
+    await writer.write(file);
+    await writer.close();
+  });
+  option('下載 ZIP 後自行上傳',()=>download(file));
+  const link=element('a','開啟 Google 雲端硬碟 ↗');
+  link.href='https://drive.google.com/drive/my-drive';
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  choices.push(link,action('直接上傳至 Drive（Google 授權）',()=>driveLogin(file)));
+  modal('儲存到 Google 雲端硬碟',...choices);
+}
+const clientKey='travel360:'+location.pathname+':client';
+function driveLogin(file){
+  const input=element('input');
+  input.placeholder='…apps.googleusercontent.com';
+  input.value=localStorage.getItem(clientKey)||'';
+  const label=element('label','Google OAuth 網頁用戶端 ID');
+  label.append(input);
+  const info=element('small','在 Google Cloud 啟用 Drive API，將 '+location.origin+' 加入已授權的 JavaScript 來源。只填公開用戶端 ID，不要填密鑰。此功能只要求 drive.file 權限，每次會在「我的雲端硬碟」新增一份 ZIP。');
+  const start=action('登入 Google 並儲存',()=>{
+    const id=input.value.trim();
+    if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)){
+      info.textContent='請填寫有效的 Google OAuth 網頁用戶端 ID。';return;
+    }
+    localStorage.setItem(clientKey,id);
+    start.disabled=true;
+    function fail(){
+      start.disabled=false;
+      info.textContent='未確認備份成功。請檢查 Google 授權、網路、雲端容量與是否已有同名檔案。';
+    }
+    try{
+      google.accounts.oauth2.initTokenClient({
+        client_id:id,scope:'https://www.googleapis.com/auth/drive.file',
+        include_granted_scopes:false,error_callback:fail,
+        callback:async result=>{
+          if(!result.access_token||!panel.open||!start.isConnected)return fail();
+          try{
+            const saved=await uploadDrive(file,result.access_token,info);
+            if(!start.isConnected||!panel.open)return;
+            dirty=false;
+            const link=element('a','在 Google 雲端硬碟查看備份 ↗');
+            link.href='https://drive.google.com/file/d/'+encodeURIComponent(saved.id)+'/view';
+            link.target='_blank';
+            link.rel='noopener noreferrer';
+            modal('已儲存到 Google 雲端硬碟',element('small',file.name),link);
+          }catch{fail()}
+        }
+      }).requestAccessToken({prompt:'select_account'});
+    }catch{fail()}
+  },'primary');
+  modal('Google 直接上傳',label,info,start);
+  if(!window.google?.accounts?.oauth2){
+    start.disabled=true;
+    const script=element('script');
+    script.src='https://accounts.google.com/gsi/client';
+    script.onload=()=>start.disabled=false;
+    script.onerror=()=>info.textContent='無法載入 Google 登入服務，請檢查網路。';
+    document.head.append(script);
+  }
+}
+async function uploadDrive(file,token,info){
+  const auth={Authorization:'Bearer '+token};
+  const init=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size',{
+    method:'POST',headers:{...auth,'Content-Type':'application/json','X-Upload-Content-Type':file.type,'X-Upload-Content-Length':String(file.size)},
+    body:JSON.stringify({name:file.name,mimeType:file.type})
+  });
+  const session=init.headers.get('Location');
+  if(!init.ok||!session||new URL(session).origin!=='https://www.googleapis.com')throw Error();
+  for(let offset=0;offset<file.size;){
+    info.textContent='正在上傳 '+Math.floor(100*offset/file.size)+'%，請保持視窗開啟。';
+    const end=Math.min(offset+8*1024*1024,file.size);
+    const res=await fetch(session,{method:'PUT',headers:{...auth,'Content-Type':file.type,
+      'Content-Range':'bytes '+offset+'-'+(end-1)+'/'+file.size},body:file.slice(offset,end)});
+    if(res.ok){
+      const result=await res.json();
+      if(!result.id||Number(result.size)!==file.size)throw Error();
+      return result;
+    }
+    const range=/^bytes=0-(\d+)$/.exec(res.headers.get('Range'));
+    if(res.status!==308||!range||Number(range[1])+1!==end)throw Error();
+    offset=end;
+  }
+  throw Error();
+}
+function openBackup(){
+  const input=element('input');
+  input.type='file';
+  input.accept='.zip,application/zip';
+  const info=element('small','請從 Google 雲端硬碟或本機選擇旅跡 ZIP。如果看不到 Drive，請先下載備份。開啟後只會替換目前分頁的相簿。');
+  modal('從備份開啟相簿',info,input);
+  input.onchange=async()=>{
+    if(!input.files.length||dirty&&!confirm('開啟備份將取代尚未儲存的變更，確定繼續？'))return;
+    input.disabled=true;
+    try{
+      const album=await decodeAlbum(input.files[0]);
+      if(!panel.open||!input.isConnected)return;
+      for(const item of uploads.values())URL.revokeObjectURL(item.url);
+      uploads.clear();
+      for(const [path,file] of album.images)uploads.set(path,{file,url:URL.createObjectURL(file)});
+      trips=album.list;
+      dirty=false;
+      rebuild(0);
+      notify('已開啟備份，共 '+trips.length+' 站');
+    }catch{info.textContent='備份格式不符或相片不完整，請選擇旅跡匯出的 ZIP。'}
+    finally{input.disabled=false}
+  };
+}
+// Only read the stored photos and data. Never execute code supplied by a ZIP.
+async function decodeAlbum(file){
+  const files=fflate.unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:entry=>
+    entry.compression===0&&entry.size===entry.originalSize&&
+    (entry.name==='data/trips.json'||/^photos\/[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(entry.name))});
+  const list=JSON.parse(fflate.strFromU8(files['data/trips.json']));
+  const images=new Map();
+  function add(path){
+    if(typeof path!=='string'||!/^\.\/photos\/[\w.-]+\.(jpg|jpeg|png|webp)$/i.test(path))throw Error();
+    if(images.has(path))return;
+    const data=files[path.slice(2)];
+    if(!data?.length)throw Error();
+    const ext=path.split('.').pop().toLowerCase();
+    images.set(path,new Blob([data],{type:'image/'+(ext==='jpg'?'jpeg':ext)}));
+  }
+  if(!Array.isArray(list)||!list.length)throw Error();
+  for(const t of list){
+    if(![t.place,t.mood,t.date,t.title].every(x=>typeof x==='string')||
+      ![t.yaw,t.pitch,t.hfov].every(Number.isFinite)||t.hfov<=0||!Array.isArray(t.hotspots))throw Error();
+    add(t.photo);
+    add(t.thumb);
+    for(const h of t.hotspots){
+      if(typeof h.title!=='string'||![h.yaw,h.pitch].every(Number.isFinite))throw Error();
+      add(h.photo);
+    }
+  }
+  return {images,list};
+}

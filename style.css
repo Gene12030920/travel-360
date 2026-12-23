@@ -84,3 +84,6 @@ dialog{padding:18px}
 h1{font-size:30px;margin:2px 0}#mood,.meta,time{font-size:12px}
 .tile{font-size:12px;padding:4px}#rail{gap:10px}
 }
+#content a{color:var(--gold);text-align:center;padding:6px}
+#content small{overflow-wrap:anywhere}
+#content button:disabled{opacity:.65;cursor:wait}
