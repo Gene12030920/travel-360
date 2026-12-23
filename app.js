@@ -28,6 +28,7 @@ function element(tag,text,cls){
 const panel=$('#panel'), content=$('#content'), rail=$('#rail'), uploads=new Map();
 let trips=[],current=0,viewer,rotating=false,dirty=false,timer,loading;
 async function asset(path,signal){
+  if(cloudShare.guest)return cloudShare.file(path,signal);
   if(sharing.guest)return sharing.file(path);
   if(uploads.has(path))return uploads.get(path).file;
   if(drive.has(path))return drive.file(path,signal);
@@ -36,13 +37,13 @@ async function asset(path,signal){
   if(navigator.serviceWorker&&!navigator.serviceWorker.controller){
     const copy=res.clone();
     navigator.serviceWorker.ready.then(async reg=>{
-      await (await caches.open('travel:'+reg.scope+'|v5')).put(path,copy);
+      await (await caches.open('travel:'+reg.scope+'|v6')).put(path,copy);
     }).catch(()=>{});
   }
   return res.blob();
 }
 async function showImage(img,path){
-  if(!sharing.guest&&(!drive.has(path)||uploads.has(path))){img.src=source(path);return}
+  if(!cloudShare.guest&&!sharing.guest&&(!drive.has(path)||uploads.has(path))){img.src=source(path);return}
   try{
     const blob=await asset(path);
     if(!img.isConnected)return;
@@ -139,7 +140,7 @@ async function select(i){
     signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true});
     return url;
   };
-  if(!sharing.guest&&!drive.has(t.thumb))still.style.backgroundImage='url("'+encodeURI(source(t.thumb))+'")';
+  if(!cloudShare.guest&&!sharing.guest&&!drive.has(t.thumb))still.style.backgroundImage='url("'+encodeURI(source(t.thumb))+'")';
   else asset(t.thumb,signal).then(blob=>{
     if(!signal.aborted)still.style.backgroundImage='url("'+temporary(blob)+'")';
   }).catch(()=>{});
@@ -483,7 +484,7 @@ async function read(path){
   return res;
 }
 async function packAlbum(b){
-    const assets=new Set(['index.html','style.css','app.js','drive.js','share.js','vendor/peerjs.js','vendor/peerjs.LICENSE','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
+    const assets=new Set(['index.html','style.css','app.js','drive.js','share.js','cloud-share.js','vendor/peerjs.js','vendor/peerjs.LICENSE','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
     for(const t of trips)for(const p of drive.paths(t))assets.add(p);
     const files={'data/trips.json':fflate.strToU8(JSON.stringify(trips,null,2))};
     let i=0;
@@ -512,8 +513,9 @@ async function exportSite(e){
 }
 window.onbeforeunload=e=>{if(localFailure||saving||$('#close').disabled){e.preventDefault();e.returnValue=''}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('無法啟用離線快取'));
-$('#share').onclick=sharing.choose;
+$('#share').onclick=cloudShare.menu;
 async function startup(){
+  if(cloudShare.guest)return cloudShare.join();
   if(sharing.guest)return sharing.join();
   let pending,local;
   try{
@@ -572,7 +574,7 @@ async function prepareDrive(e){
   modal('儲存到 Google 雲端硬碟',...choices);
 }
 const clientKey='travel360:'+location.pathname+':client';
-function driveLogin(file){
+function driveLogin(file,publish){
   const input=element('input');
   input.placeholder='…apps.googleusercontent.com';
   input.value=localStorage.getItem(clientKey)||'';
@@ -583,7 +585,8 @@ function driveLogin(file){
   help.href='https://github.com/Gene12030920/travel-360#google-drive';
   help.target='_blank';
   help.rel='noopener noreferrer';
-  const start=action(file?'登入 Google 並儲存 ZIP':'登入 Google 並開啟相簿',()=>{
+  if(publish)info.textContent='只會上傳選取的加密副本，授予知道連結的任何人讀取權限。不會公開私人資料夾。';
+  const start=action(publish?'登入並發布分享檔':file?'登入 Google 並儲存 ZIP':'登入 Google 並開啟相簿',()=>{
     const id=input.value.trim();
     if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)){
       info.textContent='請填寫有效的 Google OAuth 網頁用戶端 ID。';return;
@@ -601,6 +604,7 @@ function driveLogin(file){
         callback:async result=>{
           if(!result.access_token||!panel.open||!start.isConnected)return fail();
           try{
+            if(publish){await publish(result.access_token,info);return}
             if(!file){
               saving=true;
               $('#close').disabled=true;
@@ -630,7 +634,7 @@ function driveLogin(file){
       }).requestAccessToken({prompt:'select_account'});
     }catch{fail()}
   },'primary');
-  modal(file?'Google 直接上傳':'連線私人相簿',label,info,help,start);
+  modal(publish?'發布雲端副本':file?'Google 直接上傳':'連線私人相簿',label,info,help,start);
   if(!window.google?.accounts?.oauth2){
     start.disabled=true;
     const script=element('script');

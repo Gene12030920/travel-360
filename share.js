@@ -4,7 +4,7 @@
 const sharing=(()=>{
   const guest=location.hash.startsWith('#live=');
   addEventListener('hashchange',()=>{
-    if(guest||location.hash.startsWith('#live='))location.reload();
+    if(guest||cloudShare.guest||location.hash.startsWith('#live=')||location.hash.startsWith('#album='))location.reload();
   });
   let host,receiver,link='',selection=0;
   const viewers=new Set(),pending=new Map();
