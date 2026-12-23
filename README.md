@@ -50,3 +50,12 @@
 示範標題、日期和心情是虛構旅遊日記。照片來自 [Poly Haven](https://polyhaven.com/license) 的 CC0 全景素材，保留下載的 8192 × 4096 Tonemapped JPG。威尼斯特寫為第一張的局部裁切。來源為 [Venice Sunrise](https://polyhaven.com/a/venice_sunrise)、[Kiara 8 Sunset](https://polyhaven.com/a/kiara_8_sunset)、[Secluded Beach](https://polyhaven.com/a/secluded_beach)、[Snowy Forest Path 01](https://polyhaven.com/a/snowy_forest_path_01)、[Lakes](https://polyhaven.com/a/lakes)、[Venice Sunset](https://polyhaven.com/a/venice_sunset)。
 
 全景使用 Pannellum，ZIP 使用 fflate。程式庫和授權全文在 vendor/，無須外部 CDN。
+
+## 即時分享
+
+1. 在存有照片的裝置開啟旅跡，按右上角三點相連的分享按鈕。
+2. 勾選要分享的場景。預設只送出縮圖、全景預覽、名稱、日期、地點、心情與開場視角。原圖和特寫需另行勾選，原始檔案可能包含定位資料。
+3. 按「建立即時連結」，複製或傳送給朋友。訪客不需登入，開啟連結即可獨立環顧。任何取得連結的人都可轉傳連結、保存收到的內容。
+4. 分享時保持網頁在前景、螢幕亮著，最多同時 5 位訪客。再次按分享按鈕即可查看人數或停止。停止後無法再連線，已收到的內容無法收回。
+
+原網站網址不會自動公開私人相片。每次開始分享都會建立新連結。相片由分享者的裝置以 WebRTC 傳送，使用 PeerJS 的公開訊號服務及其預設 STUN / TURN 設定，部分連線會經過中繼。雙方可能看見彼此的網路位址。速度取決於分享者的上傳頻寬和觀看人數。若防火牆或行動網路限制連線，可改用另一個網路。這項功能不需要 Google 登入，亦不會更改 Drive 權限。PeerJS 授權見 vendor/peerjs.LICENSE。

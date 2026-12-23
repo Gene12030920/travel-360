@@ -1,6 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const paths = {
+  share:'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   edit:'M4 16 16 4q2-2 4 0t0 4L8 20l-5 1z M14 6l4 4',
   full:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
@@ -27,6 +28,7 @@ function element(tag,text,cls){
 const panel=$('#panel'), content=$('#content'), rail=$('#rail'), uploads=new Map();
 let trips=[],current=0,viewer,rotating=false,dirty=false,timer,loading;
 async function asset(path,signal){
+  if(sharing.guest)return sharing.file(path);
   if(uploads.has(path))return uploads.get(path).file;
   if(drive.has(path))return drive.file(path,signal);
   const res=await fetch(path,{signal});
@@ -34,13 +36,13 @@ async function asset(path,signal){
   if(navigator.serviceWorker&&!navigator.serviceWorker.controller){
     const copy=res.clone();
     navigator.serviceWorker.ready.then(async reg=>{
-      await (await caches.open('travel:'+reg.scope+'|v4')).put(path,copy);
+      await (await caches.open('travel:'+reg.scope+'|v5')).put(path,copy);
     }).catch(()=>{});
   }
   return res.blob();
 }
 async function showImage(img,path){
-  if(!drive.has(path)||uploads.has(path)){img.src=source(path);return}
+  if(!sharing.guest&&(!drive.has(path)||uploads.has(path))){img.src=source(path);return}
   try{
     const blob=await asset(path);
     if(!img.isConnected)return;
@@ -137,7 +139,7 @@ async function select(i){
     signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true});
     return url;
   };
-  if(!drive.has(t.thumb))still.style.backgroundImage='url("'+encodeURI(source(t.thumb))+'")';
+  if(!sharing.guest&&!drive.has(t.thumb))still.style.backgroundImage='url("'+encodeURI(source(t.thumb))+'")';
   else asset(t.thumb,signal).then(blob=>{
     if(!signal.aborted)still.style.backgroundImage='url("'+temporary(blob)+'")';
   }).catch(()=>{});
@@ -481,7 +483,7 @@ async function read(path){
   return res;
 }
 async function packAlbum(b){
-    const assets=new Set(['index.html','style.css','app.js','drive.js','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
+    const assets=new Set(['index.html','style.css','app.js','drive.js','share.js','vendor/peerjs.js','vendor/peerjs.LICENSE','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
     for(const t of trips)for(const p of drive.paths(t))assets.add(p);
     const files={'data/trips.json':fflate.strToU8(JSON.stringify(trips,null,2))};
     let i=0;
@@ -510,7 +512,9 @@ async function exportSite(e){
 }
 window.onbeforeunload=e=>{if(localFailure||saving||$('#close').disabled){e.preventDefault();e.returnValue=''}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('無法啟用離線快取'));
+$('#share').onclick=sharing.choose;
 async function startup(){
+  if(sharing.guest)return sharing.join();
   let pending,local;
   try{
     pending=await device.readAlbum('pending');

@@ -87,3 +87,8 @@ h1{font-size:30px;margin:2px 0}#mood,.meta,time{font-size:12px}
 #content a{color:var(--gold);text-align:center;padding:6px}
 #content small{overflow-wrap:anywhere}
 #content button:disabled{opacity:.65;cursor:wait}
+#share.live{background:#ffdfaa;color:#142634}
+.shareList{display:grid;gap:8px;max-height:30dvh;overflow:auto}
+.shareList label{padding:9px;background:#ffffff0b;border-radius:9px;cursor:pointer;overflow-wrap:anywhere}
+#content input[type=checkbox]{accent-color:#ffdfaa;vertical-align:middle;margin-right:10px}
+@media(max-width:420px){#all{font-size:0;gap:0;padding:0}nav{gap:5px}.brand{font-size:19px}}
