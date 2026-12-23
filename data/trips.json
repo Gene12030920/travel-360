@@ -16,7 +16,8 @@
         "title": "晨光裡的貢多拉",
         "photo": "./photos/detail.jpg"
       }
-    ]
+    ],
+    "preview": "./photos/venice_sunrise-2048.jpg"
   },
   {
     "title": "山谷餘暉",
@@ -28,7 +29,8 @@
     "yaw": 32,
     "pitch": 3,
     "hfov": 105,
-    "hotspots": []
+    "hotspots": [],
+    "preview": "./photos/kiara_8_sunset-2048.jpg"
   },
   {
     "title": "祕境海灣",
@@ -40,7 +42,8 @@
     "yaw": -5,
     "pitch": 3,
     "hfov": 105,
-    "hotspots": []
+    "hotspots": [],
+    "preview": "./photos/secluded_beach-2048.jpg"
   },
   {
     "title": "雪林小徑",
@@ -52,7 +55,8 @@
     "yaw": 0,
     "pitch": 3,
     "hfov": 105,
-    "hotspots": []
+    "hotspots": [],
+    "preview": "./photos/snowy_forest_path_01-2048.jpg"
   },
   {
     "title": "湖畔微光",
@@ -64,7 +68,8 @@
     "yaw": -34,
     "pitch": 3,
     "hfov": 105,
-    "hotspots": []
+    "hotspots": [],
+    "preview": "./photos/lakes-2048.jpg"
   },
   {
     "title": "潟湖日落",
@@ -76,6 +81,7 @@
     "yaw": 44,
     "pitch": 3,
     "hfov": 105,
-    "hotspots": []
+    "hotspots": [],
+    "preview": "./photos/venice_sunset-2048.jpg"
   }
 ]
