@@ -39,6 +39,7 @@ const drive=(()=>{
       next=validate({list:data.list,ids:data.ids,doc,folder:doc.parents?.[0]});
     }
     if(state&&dirty&&state.doc&&state.doc.id!==doc?.id)throw Error('請用原來的 Google 帳號重新連線。');
+    if(dirty&&!doc&&state?.pending){token=auth;return 'retry'}
     if(dirty&&doc&&state?.doc?.id===doc.id&&state.doc.version===doc.version){
       token=auth;
       return 'retry';
@@ -131,7 +132,14 @@ const drive=(()=>{
     remember();
   }
   return {paths,connect,file,restore,save,logout,
+    get snapshot(){return state?.doc?structuredClone(state):null},
+    resume(snapshot){
+      token='';
+      state=snapshot?validate(snapshot):{ids:{},folder:null,doc:null,pending:true};
+      session++;
+    },
+    get pending(){return !!state?.pending},
     get list(){return structuredClone(state?.list)},get active(){return !!state},
     get online(){return !!token},get saved(){return !!state?.doc},
-    get offline(){return !!localStorage.getItem(key)},has:p=>!!state?.ids[p]};
+    get offline(){try{return !!localStorage.getItem(key)}catch{return false}},has:p=>!!state?.ids[p]};
 })();

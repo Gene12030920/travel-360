@@ -34,7 +34,7 @@ async function asset(path,signal){
   if(navigator.serviceWorker&&!navigator.serviceWorker.controller){
     const copy=res.clone();
     navigator.serviceWorker.ready.then(async reg=>{
-      await (await caches.open('travel:'+reg.scope+'|v3')).put(path,copy);
+      await (await caches.open('travel:'+reg.scope+'|v4')).put(path,copy);
     }).catch(()=>{});
   }
   return res.blob();
@@ -75,7 +75,7 @@ function modal(title,...children){
   if(!panel.open)panel.showModal();
 }
 $('#close').onclick=()=>panel.close();
-panel.onclick=e=>{if(!saving&&e.target===panel && !panel.matches(':hover')) panel.close()};
+panel.onclick=e=>{if(!saving&&!$('#close').disabled&&e.target===panel && !panel.matches(':hover')) panel.close()};
 function hotspot(h){
   return {yaw:h.yaw,pitch:h.pitch,cssClass:'spot',createTooltipFunc(node){
     node.innerHTML=icon('camera');
@@ -224,6 +224,116 @@ function action(title,handler,cls){
   b.onclick=handler;
   return b;
 }
+// Store the album index and its original files in the same IndexedDB transaction.
+// Keep a local album separate from a pending Drive edit. Never persist OAuth tokens.
+const device=(()=>{
+  const revisions={};
+  const dbName='travel360-albums:'+new URL('./',location.href).pathname;
+  function open(){
+    return new Promise((resolve,reject)=>{
+      const r=indexedDB.open(dbName,1);
+      r.onupgradeneeded=()=>{
+        for(const name of ['local','pending'])r.result.createObjectStore(name);
+      };
+      r.onerror=()=>reject(r.error);
+      r.onsuccess=()=>resolve(r.result);
+    });
+  }
+  async function transaction(name,mode,run){
+    const db=await open();
+    try{
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction(name,mode);
+        const store=tx.objectStore(name);
+        let output,error;
+        tx.oncomplete=()=>resolve(output);
+        tx.onabort=()=>reject(error||tx.error||Error('儲存中斷'));
+        const request=store.get('index');
+        request.onsuccess=()=>{
+          try{
+            const last=request.result;
+            if(mode==='readwrite'&&last?.rev!==revisions[name])
+              throw Error('另一個分頁已更新相簿。請先匯出 ZIP，再重新開啟。');
+            output=run(store,last);
+          }catch(err){error=err;tx.abort()}
+        };
+      });
+    }finally{db.close()}
+  }
+  async function readAlbum(name){
+    const result=await transaction(name,'readonly',(store,last)=>{
+      if(!last)return;
+      const files=new Map();
+      for(const path of last.paths){
+        const r=store.get(path);
+        r.onsuccess=()=>files.set(path,r.result);
+      }
+      return {last,files};
+    });
+    revisions[name]=result?.last.rev;
+    return result;
+  }
+  async function write(name,index){
+    const rev=crypto.randomUUID();
+    const paths=[...new Set(trips.flatMap(drive.paths))].filter(p=>uploads.has(p));
+    const record={list:trips,index,paths,rev,cloud:name==='pending'?drive.snapshot:null};
+    await transaction(name,'readwrite',(store,last)=>{
+      const keep=new Set(paths);
+      for(const p of last?.paths||[])if(!keep.has(p))store.delete(p);
+      for(const p of paths){
+        const item=uploads.get(p);
+        if(item.stored!==name||!last?.paths.includes(p))store.put(item.file,p);
+      }
+      store.put(record,'index');
+    });
+    revisions[name]=rev;
+    for(const p of paths)uploads.get(p).stored=name;
+  }
+  async function clear(name){
+    await transaction(name,'readwrite',store=>store.clear());
+    delete revisions[name];
+  }
+  return {readAlbum,write,clear,exists:name=>!!revisions[name]};
+})();
+let localFailure=false;
+function restoreDevice(name,data){
+  const {last,files}=data;
+  if([...files.values()].some(f=>!(f instanceof Blob)))throw Error('本機照片不完整');
+  if(name==='pending')drive.resume(last.cloud);
+  for(const item of uploads.values())URL.revokeObjectURL(item.url);
+  uploads.clear();
+  for(const [path,file] of files)uploads.set(path,{file,url:URL.createObjectURL(file),stored:name});
+  trips=last.list;
+  dirty=name==='pending';
+  rebuild(last.index);
+  if(dirty)notify('已開啟本機變更，請重新連線以同步至 Drive。');
+}
+async function storeChanges(i,autoSync=true,privateEdit=drive.saved||fresh||drive.pending){
+  if(saving)return;
+  saving=true;
+  dirty=true;
+
+  $('#close').disabled=true;
+  modal('儲存中',element('small','正在將照片和旅程寫入此裝置…'));
+  let failure;
+  try{
+    await device.write(privateEdit?'pending':'local',i);
+    localFailure=false;
+    dirty=privateEdit;
+    if(navigator.storage?.persist)void navigator.storage.persist().catch(()=>{});
+  }catch(err){localFailure=true;failure=err}
+  finally{saving=false;$('#close').disabled=false}
+  rebuild(i);
+  if(failure){
+    const why=failure.message?.startsWith('另一個')?failure.message:'請確認裝置空間及瀏覽器儲存權限。離開前請先匯出 ZIP。';
+    modal('本機儲存失敗',element('small',why),action('重試儲存',()=>storeChanges(i,autoSync,privateEdit)),action('匯出完整網站 ZIP',exportSite));
+    return;
+  }
+  if(autoSync&&drive.online&&privateEdit)await syncDrive();
+  else if(autoSync&&drive.online)createPrivate();
+  else notify(privateEdit?'已存到此裝置，尚未同步至 Drive':'已存到此裝置，下次以同一瀏覽器開啟即可查看。');
+}
+
 let saving=false,fresh=false;
 function loadAlbum(list){
   for(const item of uploads.values())URL.revokeObjectURL(item.url);
@@ -240,6 +350,8 @@ async function syncDrive(){
   $('#close').disabled=true;
   try{
     await drive.save(info);
+    localFailure=false;
+    if(device.exists('pending'))await device.clear('pending');
     dirty=false;
     panel.close();
     notify('已同步至 Google Drive');
@@ -248,14 +360,7 @@ async function syncDrive(){
     modal('尚未完成同步',element('small',err.message||'請檢查 Google 授權與網路。'),action('重新連線',()=>driveLogin()),action('匯出完整網站 ZIP',exportSite));
   }finally{saving=false;$('#close').disabled=false}
 }
-panel.oncancel=e=>{if(saving)e.preventDefault()};
-function changed(i){
-  dirty=true;
-  rebuild(i);
-  if(drive.online&&(drive.saved||fresh))syncDrive();
-  else if(drive.online)createPrivate();
-  else notify('已暫存，請連線 Google Drive 或匯出 ZIP');
-}
+panel.oncancel=e=>{if(saving||$('#close').disabled)e.preventDefault()};
 function createPrivate(){
   fresh=false;
   modal('建立私人相簿',element('small','此帳號尚無旅跡私人相簿。只會上傳你選擇的內容，這台裝置會快取已瀏覽的相片。'),
@@ -271,11 +376,14 @@ $('#manage').onclick=()=>{
   const row=element('div',null,'row');
   row.append(action('編輯這一站',()=>edit(false)),action('＋ 新增足跡',()=>edit(true),'primary'));
   const items=[row];
+  if(localFailure)items.push(action('尚未儲存 · 重試',()=>storeChanges(current)));
+  if(!drive.active&&!localFailure)items.push(element('small',device.exists('local')?'本機相簿 · 僅保存在這個瀏覽器，尚未同步至 Drive。':'新增照片會保存在此裝置的瀏覽器。請定期備份。'));
   if(drive.active){
     items.push(element('small',drive.online?'已連線 · 編輯後自動同步。移除足跡不會刪除 Drive 中的原圖。':'本機快取 · 請重新連線以同步變更。'));
     if(drive.online)items.push(action(drive.saved||dirty?'立即同步':'建立私人相簿',drive.saved||dirty?syncDrive:createPrivate));
     items.push(action('重新連線並讀取雲端相簿',()=>driveLogin()),action('登出並清除此裝置的私人快取',async()=>{
-      if(dirty&&!confirm('仍有未同步的變更，確定登出？'))return;
+      if(dirty&&!confirm('登出會刪除此裝置尚未同步的私人相簿變更。確定登出？'))return;
+      if(device.exists('pending'))await device.clear('pending');
       await drive.logout();dirty=false;location.reload();
     }));
   }else{
@@ -320,12 +428,13 @@ function edit(add){
   modal(add?'新增足跡':'編輯這一站',form);
   for(const key of ['title','place','date','mood'])fields.namedItem(key).value=t[key]||'';
   fields.file.required=add;
+  $('form small').textContent=drive.online?'先存到此裝置，再同步至 Google Drive。':'儲存在此裝置的瀏覽器。清除網站資料會移除本機照片，請定期備份。';
   $('#view').hidden=add;
   $('#remove').hidden=add||trips.length===1;
-  $('#remove').onclick=()=>{
+  $('#remove').onclick=async()=>{
     if(confirm('從相簿移除這一站？')){
       trips.splice(current,1);
-      changed(Math.min(current,trips.length-1));
+      await storeChanges(Math.min(current,trips.length-1));
     }
   };
   const hs=[...t.hotspots];
@@ -341,6 +450,9 @@ function edit(add){
   form.onsubmit=async e=>{
     e.preventDefault();
     e.submitter.disabled=true;
+    e.submitter.textContent='正在處理照片…';
+    $('#close').disabled=true;
+    $('#remove').disabled=true;
     try{
       const updated={...t,hotspots:hs};
       for(const key of ['title','place','date','mood'])updated[key]=fields.namedItem(key).value;
@@ -353,10 +465,14 @@ function edit(add){
       if(add&&fresh){trips=[updated]}
       else if(add)trips.push(updated);
       else trips[current]=updated;
-      changed(add?trips.length-1:current);
+      await storeChanges(add?trips.length-1:current);
       fresh=false;
     }catch(err){alert(err.message)}
-    finally{e.submitter.disabled=false}
+    finally{
+      e.submitter.disabled=false;e.submitter.textContent='儲存變更';
+      $('#remove')?.removeAttribute('disabled');
+      $('#close').disabled=false;
+    }
   };
 }
 async function read(path){
@@ -392,18 +508,30 @@ async function exportSite(e){
   }catch{alert('打包失敗，請檢查網路、檔案路徑和可用記憶體。')}
   finally{b.disabled=false;b.textContent='匯出完整網站 ZIP'}
 }
-window.onbeforeunload=e=>{if(dirty||saving){e.preventDefault();e.returnValue=''}};
+window.onbeforeunload=e=>{if(localFailure||saving||$('#close').disabled){e.preventDefault();e.returnValue=''}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('無法啟用離線快取'));
-read('./data/trips.json').then(r=>r.json()).then(data=>{
-  trips=data;
-  rebuild(0);
+async function startup(){
+  let pending,local;
+  try{
+    pending=await device.readAlbum('pending');
+    if(pending)return restoreDevice('pending',pending);
+    local=await device.readAlbum('local');
+    if(local)restoreDevice('local',local);
+  }catch{
+    notify('無法讀取本機相簿，請檢查瀏覽器的網站儲存權限。',9000);
+  }
+  if(!trips.length){
+    trips=await (await read('./data/trips.json')).json();
+    rebuild(0);
+  }
   if(drive.offline){
     modal('開啟旅跡',action('連線 Google Drive 私人相簿',()=>driveLogin(),'primary'),
       action('開啟此裝置的私人快取',()=>{
         try{if(drive.restore())loadAlbum(drive.list)}catch{alert('快取無法開啟，請重新連線。')}
-      }),action('瀏覽示範相簿',()=>panel.close()));
+      }),action(local?'開啟本機相簿':'瀏覽示範相簿',()=>panel.close()));
   }
-}).catch(()=>notify('相簿無法開啟，請確認 data/trips.json 與網站連線。',30000));
+}
+startup().catch(()=>notify('相簿無法開啟，請確認 data/trips.json 與網站連線。',30000));
 
 // Drive backups are snapshots. No private file or credential is sent to GitHub.
 async function prepareDrive(e){
@@ -476,7 +604,10 @@ function driveLogin(file){
               let mode;
               try{mode=await drive.connect(result.access_token)}
               finally{saving=false;$('#close').disabled=false}
-              if(mode==='open')loadAlbum(drive.list);
+              if(mode==='open'){
+                if(device.exists('pending'))await device.clear('pending');
+                loadAlbum(drive.list);
+              }
               if(mode==='new')createPrivate();
               if(mode==='retry')await syncDrive();
               if(mode==='cancel')panel.close();
@@ -533,10 +664,10 @@ function openBackup(){
   const input=element('input');
   input.type='file';
   input.accept='.zip,application/zip';
-  const info=element('small','請從 Google 雲端硬碟或本機選擇旅跡 ZIP。如果看不到 Drive，請先下載備份。開啟後只會替換目前分頁的相簿。');
+  const info=element('small','請從 Google 雲端硬碟或本機選擇旅跡 ZIP。如果看不到 Drive，請先下載備份。開啟後會儲存在此裝置，取代目前相簿。');
   modal('從備份開啟相簿',info,input);
   input.onchange=async()=>{
-    if(!input.files.length||drive.saved&&!confirm("還原會替換本頁相簿。下一次同步將更新雲端版本，繼續嗎？")||dirty&&!confirm('開啟備份將取代尚未儲存的變更，確定繼續？'))return;
+    if(!input.files.length||(!drive.saved&&device.exists('local')&&!confirm('備份會取代目前本機相簿，確定繼續？'))||drive.saved&&!confirm("還原會替換本頁相簿。下一次同步將更新雲端版本，繼續嗎？")||dirty&&!confirm('開啟備份將取代尚未儲存的變更，確定繼續？'))return;
     input.disabled=true;
     try{
       const album=await decodeAlbum(input.files[0]);
@@ -558,9 +689,7 @@ function openBackup(){
           for(const h of t.hotspots)h.photo=unique(h.photo);
         }
       }
-      dirty=drive.active;
-      rebuild(0);
-      notify('已開啟備份，共 '+trips.length+' 站');
+      await storeChanges(0,false);
     }catch{info.textContent='備份格式不符或相片不完整，請選擇旅跡匯出的 ZIP。'}
     finally{input.disabled=false}
   };
