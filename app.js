@@ -37,7 +37,7 @@ async function asset(path,signal){
   if(navigator.serviceWorker&&!navigator.serviceWorker.controller){
     const copy=res.clone();
     navigator.serviceWorker.ready.then(async reg=>{
-      await (await caches.open('travel:'+reg.scope+'|v6')).put(path,copy);
+      await (await caches.open('travel:'+reg.scope+'|v7')).put(path,copy);
     }).catch(()=>{});
   }
   return res.blob();
@@ -387,7 +387,7 @@ $('#manage').onclick=()=>{
     items.push(action('重新連線並讀取雲端相簿',()=>driveLogin()),action('登出並清除此裝置的私人快取',async()=>{
       if(dirty&&!confirm('登出會刪除此裝置尚未同步的私人相簿變更。確定登出？'))return;
       if(device.exists('pending'))await device.clear('pending');
-      await drive.logout();dirty=false;location.reload();
+      cloudShare.logout();await drive.logout();dirty=false;location.reload();
     }));
   }else{
     items.push(action('連線 Google Drive 私人相簿',()=>driveLogin(),'primary'));
@@ -514,13 +514,20 @@ async function exportSite(e){
 window.onbeforeunload=e=>{if(localFailure||saving||$('#close').disabled){e.preventDefault();e.returnValue=''}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('無法啟用離線快取'));
 $('#share').onclick=cloudShare.menu;
+addEventListener('hashchange',()=>{
+  if(location.hash==='#google'&&!cloudShare.guest&&!sharing.guest&&!saving&&trips.length)cloudShare.login();
+});
 async function startup(){
   if(cloudShare.guest)return cloudShare.join();
   if(sharing.guest)return sharing.join();
   let pending,local;
   try{
     pending=await device.readAlbum('pending');
-    if(pending)return restoreDevice('pending',pending);
+    if(pending){
+      restoreDevice('pending',pending);
+      if(location.hash==='#google')cloudShare.login();
+      return;
+    }
     local=await device.readAlbum('local');
     if(local)restoreDevice('local',local);
   }catch{
@@ -530,6 +537,7 @@ async function startup(){
     trips=await (await read('./data/trips.json')).json();
     rebuild(0);
   }
+  if(location.hash==='#google')return cloudShare.login();
   if(drive.offline){
     modal('開啟旅跡',action('連線 Google Drive 私人相簿',()=>driveLogin(),'primary'),
       action('開啟此裝置的私人快取',()=>{

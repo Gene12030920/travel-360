@@ -201,10 +201,151 @@ const cloudShare=(()=>{
       ...buttons,
       external('上傳至 travel-360 的 gh-pages 分支','https://github.com/Gene12030920/travel-360/upload/gh-pages/'),status,check);
   }
+  // Publishing uses a short-lived Drive token. It does not switch or replace
+  // the local album, even when the chosen account has a private album.
+  const publicKeyName=historyKey+':browser';
+  const clientPattern=/^[\w-]+\.apps\.googleusercontent\.com$/;
+  let session=null,library=null;
+  function settings(){
+    const meta=name=>document.querySelector('meta[name="'+name+'"]')?.content.trim()||'';
+    let id=meta('travel-google-client'),key=meta('travel-drive-browser');
+    try{
+      id=localStorage.getItem(clientKey)||id;
+      key=localStorage.getItem(publicKeyName)||key;
+    }catch{}
+    return {id,key,ready:clientPattern.test(id)&&browserPattern.test(key)};
+  }
+  function signedIn(){
+    if(session&&Date.now()>=session.until)session=null;
+    return !!session;
+  }
+  function loadIdentity(){
+    if(window.google?.accounts?.oauth2)return Promise.resolve();
+    if(!library)library=new Promise((resolve,reject)=>{
+      const script=element('script');
+      script.src='https://accounts.google.com/gsi/client';
+      script.onload=()=>resolve();
+      script.onerror=()=>{library=null;script.remove();reject(Error('無法載入 Google 登入服務。'))};
+      document.head.append(script);
+    });
+    return library;
+  }
+  function configure(){
+    const {id,key}=settings();
+    const client=element('input'),browser=element('input');
+    client.placeholder='…apps.googleusercontent.com';
+    browser.placeholder='AIza…';
+    client.value=id;browser.value=key;
+    browser.autocomplete=client.autocomplete='off';
+    const first=element('label','網頁用戶端 ID');
+    first.append(client);
+    const second=element('label','已限制來源的 Drive 瀏覽器金鑰');
+    second.append(browser);
+    const info=element('small','只需設定一次。請勿輸入 Google 密碼、用戶端密鑰或權杖。瀏覽器金鑰會隨觀看連結提供給訪客。');
+    const steps=element('details');
+    steps.append(element('summary','如何取得這兩項設定？'));
+    const list=element('ol');
+    function step(text,label,url){
+      const li=element('li',text);
+      li.append(' ',external(label,url));list.append(li);
+    }
+    step('在同一個 Google Cloud 專案啟用 Google Drive API。','啟用 API','https://console.cloud.google.com/apis/library/drive.googleapis.com');
+    step('設定同意畫面和 drive.file 範圍。若為測試模式，將自己的 Google 帳號加入測試使用者。','設定使用者','https://console.cloud.google.com/auth/audience');
+    step('建立網頁應用程式用戶端，JavaScript 來源填 '+location.origin+'。','建立用戶端','https://console.cloud.google.com/auth/clients');
+    step('建立 API 金鑰，只允許網站 '+location.origin+'/* 和 Google Drive API。','設定金鑰','https://console.cloud.google.com/apis/credentials');
+    steps.append(list);
+    const save=action('儲存設定並登入 Google',()=>{
+      const id=client.value.trim(),key=browser.value.trim();
+      if(!clientPattern.test(id)||!browserPattern.test(key)){
+        info.textContent='請確認網頁用戶端 ID 和已限制的瀏覽器金鑰都填寫完整。';return;
+      }
+      try{
+        localStorage.setItem(clientKey,id);
+        localStorage.setItem(publicKeyName,key);
+      }catch{info.textContent='此瀏覽器無法儲存設定，請檢查網站儲存權限。';return}
+      session=null;
+      login();
+    },'primary');
+    modal('首次設定 Google 分享',info,steps,first,second,save,action('返回分享方式',menu));
+    loadIdentity().catch(()=>{});
+  }
+  function login(){
+    if(signedIn())return choose(true);
+    const {id,key,ready}=settings();
+    if(!ready)return configure();
+    const info=element('small','登入只用來發布分享副本。選擇照片並按下發布後，才會上傳至 Google Drive。');
+    const start=action('登入 Google',request,'primary');
+    const change=action('修改 Google 設定',configure);
+    modal('登入 Google 分享',info,start,change);
+    function fail(message){
+      info.textContent=message;start.disabled=false;change.disabled=false;
+    }
+    function request(){
+      start.disabled=true;change.disabled=true;
+      info.textContent='請在 Google 視窗選擇帳號。';
+      try{
+        google.accounts.oauth2.initTokenClient({
+          client_id:id,scope:'https://www.googleapis.com/auth/drive.file',
+          include_granted_scopes:false,
+          error_callback:()=>fail('未完成登入。請允許彈出視窗後再試。'),
+          callback:async result=>{
+            if(!panel.open||!start.isConnected)return;
+            if(!result.access_token)return fail('未取得 Drive 權限，沒有上傳任何照片。');
+            try{
+              info.textContent='正在確認 Google Drive 帳號…';
+              const token=result.access_token;
+              const r=await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)',{
+                headers:{Authorization:'Bearer '+token},cache:'no-store'
+              });
+              if(!r.ok)throw Error();
+              const {user}=await r.json();
+              if(!panel.open||!start.isConnected)return;
+              session={token,key,user:user.emailAddress||user.displayName||'Google Drive',
+                until:Date.now()+1000*(Number(result.expires_in||3600)-60)};
+              choose(true);
+            }catch{fail('無法確認帳號。請確認 Drive API 已啟用及網站已取得授權。')}
+          }
+        }).requestAccessToken({prompt:'select_account'});
+      }catch{fail('Google 登入無法啟動，請檢查用戶端 ID 及網站來源設定。')}
+    }
+    if(window.google?.accounts?.oauth2)request();
+    else{
+      start.disabled=true;
+      loadIdentity().then(()=>{start.disabled=false}).catch(()=>{
+        info.textContent='無法載入 Google 登入，請檢查網路或內容阻擋設定。';
+        start.textContent='重試';start.onclick=login;start.disabled=false;
+      });
+    }
+  }
+  async function publishPack(pack,token,status,key){
+    const result=await uploadDrive(pack.file,token,status);
+    const endpoint='https://www.googleapis.com/drive/v3/files/'+result.id;
+    const headers={Authorization:'Bearer '+token};
+    const perm=await fetch(endpoint+'/permissions',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+      body:JSON.stringify({type:'anyone',role:'reader',allowFileDiscovery:false})});
+    if(!perm.ok)throw Error('檔案已上傳，但未取得分享權限。請在 Drive 檢查檔案的一般存取權。');
+    const meta=await fetch(endpoint+'?fields=resourceKey',{headers});
+    const resource=meta.ok?(await meta.json()).resourceKey:null;
+    const code=['g',result.id,pack.secret,key,resource].filter(Boolean).join('.');
+    const item={code,count:pack.count};
+    const check=action('重新驗證連結',()=>verify(item,status,check),'primary');
+    modal('正在驗證分享',status,check,external('在 Drive 查看檔案','https://drive.google.com/file/d/'+result.id+'/view'),
+      action('修改設定或手動驗證',()=>driveForm(pack)));
+    await verify(item,status,check);
+  }
+  async function publishSelected(pack,status){
+    if(!signedIn())throw Error('Google 登入已過期，請重新登入。');
+    remember({secret:pack.secret,count:pack.count,id:pack.id,pending:true});
+    try{await publishPack(pack,session.token,status,session.key)}
+    catch(error){
+      if(!error.message)session=null;
+      throw Error(error.message||'未確認上傳成功，請重新登入並檢查網路和 Drive 可用空間。');
+    }
+  }
   function driveForm(pack){
     const label=element('label','僅限此網站及 Drive API 的瀏覽器金鑰');
     const api=element('input');
-    api.placeholder='AIza…';api.autocomplete='off';label.append(api);
+    api.value=settings().key;api.placeholder='AIza…';api.autocomplete='off';label.append(api);
     const info=element('small','訪客免登入讀取需使用公開瀏覽器金鑰，會出現在觀看連結內。請勿使用未限制的金鑰、OAuth 密鑰或存取權杖。');
     const link=element('input');
     link.placeholder='貼上這個加密檔的 Google Drive 共用連結';
@@ -231,19 +372,7 @@ const cloudShare=(()=>{
       driveLogin(null,async(token,status)=>{
         saving=true;$('#close').disabled=true;
         try{
-          const result=await uploadDrive(pack.file,token,status);
-          const endpoint='https://www.googleapis.com/drive/v3/files/'+result.id;
-          const headers={Authorization:'Bearer '+token};
-          const perm=await fetch(endpoint+'/permissions',{method:'POST',headers:{...headers,'Content-Type':'application/json'},
-            body:JSON.stringify({type:'anyone',role:'reader',allowFileDiscovery:false})});
-          if(!perm.ok)throw Error('檔案已上傳，但帳號不允許連結分享。請前往 Drive 檢查權限。');
-          const meta=await fetch(endpoint+'?fields=resourceKey',{headers});
-          const resource=meta.ok?(await meta.json()).resourceKey:null;
-          api.value=browser;
-          const item=entry(result.id,resource);
-          link.value='https://drive.google.com/file/d/'+result.id+'/view'+(resource?'?resourcekey='+resource:'');
-          display();
-          await verify(item,info,check);
+          await publishPack(pack,token,status,browser);
         }finally{saving=false;$('#close').disabled=false}
       });
     });
@@ -259,7 +388,8 @@ const cloudShare=(()=>{
     }
     display();
   }
-  function choose(){
+  function choose(direct=false){
+    direct=direct===true;
     const box=element('div',null,'shareList');
     const checks=trips.map((t,i)=>{
       const label=element('label'),check=element('input');
@@ -280,9 +410,22 @@ const cloudShare=(()=>{
       try{
         const pack=await build(selected,original.checked,status);
         if(target===pages&&pack.file.size>25*1024*1024)throw Error('超過 GitHub 網頁上傳的 25 MB 限制，請減少場景或選用 Drive。');
-        target(pack);
+        await target(pack,status);
       }catch(e){status.textContent=e.message||'建立失敗，請檢查網路和照片。'}
       finally{saving=false;$('#close').disabled=false;buttons.forEach(b=>b.disabled=false)}
+    }
+    if(direct){
+      const account=element('strong','分享帳號 · '+session.user);
+      const change=action('切換帳號',()=>{session=null;login()});
+      const exit=action('登出分享帳號',()=>{session=null;menu()});
+      const row=element('div',null,'row');row.append(change,exit);
+      const send=action('發布至 Google Drive 並取得連結',()=>{
+        if(!signedIn())return login();
+        prepare(publishSelected);
+      },'primary');
+      modal('選擇分享照片',account,box,label,status,
+        element('small','只會新增勾選場景的加密副本，權限為知道連結的任何人可查看。私人相簿不會公開。'),send,row);
+      return;
     }
     modal('長期雲端分享',box,label,status,action('使用 Google Drive',()=>prepare(driveForm),'primary'),
       action('使用 GitHub Pages',()=>prepare(pages)),element('small','GitHub Pages 免設定 Google 金鑰，需手動上傳加密檔。'));
@@ -290,7 +433,12 @@ const cloudShare=(()=>{
   function menu(){
     if($('#share').classList.contains('live'))return sharing.choose();
     if(!trips.length)return;
-    const options=[action('長期雲端分享',choose,'primary'),action('即時分享',sharing.choose)];
+    const options=[action(signedIn()?'選照片並分享至 Google Drive':'登入 Google 並分享',login,'primary'),action('長期雲端分享',choose),action('即時分享',sharing.choose)];
+    if(signedIn())options.push(action('登出分享帳號',()=>{session=null;menu()}));
+    if(settings().ready){
+      options.push(action('修改 Google 設定',configure));
+      loadIdentity().catch(()=>{});
+    }
     const saved=entries();
     if(saved.length)options.push(action('雲端連結與待發布紀錄',()=>{
       const buttons=saved.map(e=>{
@@ -312,5 +460,5 @@ const cloudShare=(()=>{
     }));
     modal('分享全景',element('small','長期分享會建立獨立副本，關閉手機後仍可觀看。即時分享需要保持相簿開啟。'),...options);
   }
-  return {guest,menu,join,file:(id,signal)=>reader.file(id,signal)};
+  return {guest,menu,join,login,logout:()=>{session=null},file:(id,signal)=>reader.file(id,signal)};
 })();
