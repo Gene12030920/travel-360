@@ -1,0 +1,81 @@
+[
+  {
+    "title": "威尼斯晨曦",
+    "place": "義大利，威尼斯",
+    "date": "2025-05-18",
+    "mood": "天剛亮，整座水城還在夢裡。",
+    "photo": "./photos/venice_sunrise.jpg",
+    "thumb": "./photos/venice_sunrise-400.jpg",
+    "yaw": 9,
+    "pitch": 3,
+    "hfov": 105,
+    "hotspots": [
+      {
+        "yaw": 46,
+        "pitch": -2,
+        "title": "晨光裡的貢多拉",
+        "photo": "./photos/detail.jpg"
+      }
+    ]
+  },
+  {
+    "title": "山谷餘暉",
+    "place": "南非，自由邦",
+    "date": "2025-04-12",
+    "mood": "在山稜上，等最後一束光。",
+    "photo": "./photos/kiara_8_sunset.jpg",
+    "thumb": "./photos/kiara_8_sunset-400.jpg",
+    "yaw": 32,
+    "pitch": 3,
+    "hfov": 105,
+    "hotspots": []
+  },
+  {
+    "title": "祕境海灣",
+    "place": "南非，西開普",
+    "date": "2025-04-06",
+    "mood": "走到沙灘盡頭，只剩下浪聲。",
+    "photo": "./photos/secluded_beach.jpg",
+    "thumb": "./photos/secluded_beach-400.jpg",
+    "yaw": -5,
+    "pitch": 3,
+    "hfov": 105,
+    "hotspots": []
+  },
+  {
+    "title": "雪林小徑",
+    "place": "冬日森林",
+    "date": "2025-01-15",
+    "mood": "踩過新雪，腳步聲也變得很輕。",
+    "photo": "./photos/snowy_forest_path_01.jpg",
+    "thumb": "./photos/snowy_forest_path_01-400.jpg",
+    "yaw": 0,
+    "pitch": 3,
+    "hfov": 105,
+    "hotspots": []
+  },
+  {
+    "title": "湖畔微光",
+    "place": "湖畔步道",
+    "date": "2024-11-03",
+    "mood": "風停的時候，湖面多了一片天空。",
+    "photo": "./photos/lakes.jpg",
+    "thumb": "./photos/lakes-400.jpg",
+    "yaw": -34,
+    "pitch": 3,
+    "hfov": 105,
+    "hotspots": []
+  },
+  {
+    "title": "潟湖日落",
+    "place": "義大利，威尼斯",
+    "date": "2024-09-24",
+    "mood": "坐在岸邊，看橘色慢慢染上水面。",
+    "photo": "./photos/venice_sunset.jpg",
+    "thumb": "./photos/venice_sunset-400.jpg",
+    "yaw": 44,
+    "pitch": 3,
+    "hfov": 105,
+    "hotspots": []
+  }
+]

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13232d">
+<title>旅跡 · 360° 全景相簿</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="stylesheet" href="./vendor/pannellum.css">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./vendor/pannellum.js"></script>
+<script defer src="./vendor/fflate.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<main id="stage" aria-label="360° 全景，拖曳環顧，滾輪或雙指縮放"></main>
+<div id="shade"></div>
+<header>
+<div class="brand"><svg viewBox="0 0 50 34"><path d="M2 29 19 4 36 29H2M26 29 36 14 47 29H36M14 12l6 3 4-4"/><circle cx="32" cy="6" r="3" fill="currentColor"/></svg>旅跡<span>360° 全景相簿</span></div>
+<nav>
+<button id="all" data-icon="grid">所有足跡</button>
+<button id="manage" data-icon="edit" title="管理相簿"></button>
+<button id="full" data-icon="full" title="全螢幕"></button>
+</nav>
+</header>
+<section id="info" aria-live="polite">
+<div class="meta"><span data-icon="pin" id="place"></span><time></time></div>
+<h1></h1><p id="mood"></p>
+</section>
+<div id="controls">
+<div class="glass">
+<button data-icon="spin" id="spin" title="自動環顧" aria-pressed="false"></button>
+<button data-icon="minus" id="minus" title="縮小"></button>
+<button data-icon="plus" id="plus" title="放大"></button>
+<button data-icon="reset" id="reset" title="回到初始視角"></button>
+</div>
+<button data-icon="hide" id="hide" title="隱藏介面"></button>
+</div>
+<footer>
+<button id="prev" data-icon="left" title="上一站"></button>
+<div id="rail"></div>
+<button id="next" data-icon="right" title="下一站"></button>
+</footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="panel">
+<div class="head"><h2></h2><button id="close" data-icon="close" title="關閉"></button></div>
+<div id="content"></div>
+</dialog>
+<template id="editor">
+<form>
+<label>全景原圖（2:1 JPG、PNG 或 WebP）<input type="file" name="file" accept="image/jpeg,image/png,image/webp"></label>
+<label>名稱<input name="title" required maxlength="36"></label>
+<div class="row"><label>地點<input name="place" required maxlength="40"></label><label>日期<input name="date" type="date" required></label></div>
+<label>心情<input name="mood" maxlength="100"></label>
+<label id="view"><input name="view" type="checkbox"> 將目前畫面設為初始視角</label>
+<div id="spots"></div>
+<small>編輯暫存於本頁。離開前請匯出完整網站 ZIP，再上傳至 GitHub Pages。</small>
+<div class="row"><button type="button" id="remove">刪除足跡</button><button class="primary">儲存變更</button></div>
+</form>
+</template>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name":"旅跡 · 360° 全景相簿",
+  "short_name":"旅跡",
+  "lang":"zh-Hant",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#13232d",
+  "theme_color":"#13232d",
+  "icons":[
+    {"src":"./icon-192.png","type":"image/png","sizes":"192x192"},
+    {"src":"./icon-512.png","type":"image/png","sizes":"512x512"}
+  ]
+}
