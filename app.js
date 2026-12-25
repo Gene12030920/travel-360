@@ -34,10 +34,10 @@ async function asset(path,signal){
   if(drive.has(path))return drive.file(path,signal);
   const res=await fetch(path,{signal});
   if(!res.ok)throw Error('無法讀取相片');
-  if(navigator.serviceWorker&&!navigator.serviceWorker.controller){
+  if(path.startsWith('./photos/')&&navigator.serviceWorker&&!navigator.serviceWorker.controller){
     const copy=res.clone();
     navigator.serviceWorker.ready.then(async reg=>{
-      await (await caches.open('travel:'+reg.scope+'|v8')).put(path,copy);
+      await (await caches.open('travel:'+reg.scope+'|v9')).put(path,copy);
     }).catch(()=>{});
   }
   return res.blob();
@@ -98,6 +98,7 @@ function hotspot(h){
 function tile(t,i){
   const b=element('button',null,'tile'),img=new Image();
   img.alt='';
+  if(i>2)img.loading='lazy';
   showImage(img,t.thumb);
   img.style.objectPosition=(50+t.yaw/3.6)+'% center';
   b.append(img,element('span',t.title));
@@ -183,7 +184,7 @@ async function select(i){
   }
   if(signal.aborted)return;
   // A returning user may be about to open Drive. Defer the demo original.
-  if(!drive.active&&drive.offline&&panel.open){
+  if(!publication.visitor&&!drive.active&&drive.offline&&panel.open){
     await new Promise(resolve=>panel.addEventListener('close',resolve,{once:true}));
     if(signal.aborted)return;
   }
@@ -379,6 +380,8 @@ $('#manage').onclick=()=>{
   const row=element('div',null,'row');
   row.append(action('編輯這一站',()=>edit(false)),action('＋ 新增足跡',()=>edit(true),'primary'));
   const items=[row];
+  if(publication.owner)items.push(action('發布到首頁',publication.publish,'primary'),action('公開相簿網址',publication.link));
+  else items.push(element('small','本機工作區只影響這個瀏覽器。發布權限僅在 Cloudflare 管理頁提供。'));
   if(localFailure)items.push(action('尚未儲存 · 重試',()=>storeChanges(current)));
   if(!drive.active&&!localFailure)items.push(element('small',device.exists('local')?'本機相簿 · 僅保存在這個瀏覽器，尚未同步至 Drive。':'新增照片會保存在此裝置的瀏覽器。請定期備份。'));
   if(drive.active){
@@ -484,14 +487,16 @@ async function read(path){
   return res;
 }
 async function packAlbum(b){
-    const assets=new Set(['index.html','style.css','app.js','drive.js','share.js','cloud-share.js','vendor/peerjs.js','vendor/peerjs.LICENSE','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
+    const assets=new Set(['index.html','style.css','app.js','drive.js','share.js','cloud-share.js','publish.js','vendor/peerjs.js','vendor/peerjs.LICENSE','sw.js','manifest.json','icon-192.png','icon-512.png','vendor/pannellum.js','vendor/pannellum.css','vendor/pannellum.LICENSE','vendor/fflate.js','vendor/fflate.LICENSE'].map(p=>'./'+p));
     for(const t of trips)for(const p of drive.paths(t))assets.add(p);
     const files={'data/trips.json':fflate.strToU8(JSON.stringify(trips,null,2))};
     let i=0;
     for(const path of assets){
       b.textContent='正在打包 '+(++i)+' / '+assets.size;
       const data=path.startsWith('./photos/')?await asset(path):await read(path);
-      files[path.slice(2)]=new Uint8Array(await data.arrayBuffer());
+      files[path.slice(2)]=path==='./index.html'
+        ?fflate.strToU8((await data.text()).replace('<meta name="travel-host" content="pages">',''))
+        :new Uint8Array(await data.arrayBuffer());
     }
     return new File([fflate.zipSync(files,{level:0})],'travel-360-'+new Date().toISOString().slice(0,19).replaceAll(':','-')+'.zip',{type:'application/zip'});
 }
@@ -515,17 +520,24 @@ window.onbeforeunload=e=>{if(localFailure||saving||$('#close').disabled){e.preve
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('無法啟用離線快取'));
 $('#share').onclick=cloudShare.menu;
 function googleRoute(){
+  if(publication.visitor)return false;
   if(location.hash==='#google-setup')cloudShare.setup();
   else if(location.hash==='#google')cloudShare.login();
   else return false;
   return true;
 }
 addEventListener('hashchange',()=>{
-  if(!cloudShare.guest&&!sharing.guest&&!saving&&trips.length)googleRoute();
+  if(!cloudShare.guest&&!sharing.guest&&!saving&&trips.length){
+    if(!publication.pages&&publication.local!==['#local','#google','#google-setup'].includes(location.hash))location.reload();
+    else googleRoute();
+  }
 });
 async function startup(){
   if(cloudShare.guest)return cloudShare.join();
   if(sharing.guest)return sharing.join();
+  if(publication.visitor)return publication.show();
+  $('#manage').hidden=false;
+  $('#share').hidden=false;
   let pending,local;
   try{
     pending=await device.readAlbum('pending');
@@ -551,7 +563,7 @@ async function startup(){
       }),action(local?'開啟本機相簿':'瀏覽示範相簿',()=>panel.close()));
   }
 }
-startup().catch(()=>notify('相簿無法開啟，請確認 data/trips.json 與網站連線。',30000));
+startup().catch(()=>notify('暫時無法開啟相簿，請檢查網路後重新載入。',30000));
 
 // Drive backups are snapshots. No private file or credential is sent to GitHub.
 async function prepareDrive(e){

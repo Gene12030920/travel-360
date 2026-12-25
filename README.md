@@ -1,6 +1,8 @@
 # 旅跡 · 360° 全景相簿
 
-純靜態網站，直接使用 HTML、CSS、JavaScript 與 JSON。無須建置、帳號、伺服器程式或資料庫。
+GitHub Pages 版為靜態網站，首頁只顯示公開內容。先前存入瀏覽器的相簿可從 [本機工作區](./#local) 開啟，當中的操作只影響自己的裝置或已授權的 Drive。下方編輯與備份操作請從工作區進入。
+
+要讓訪客免登入觀看同一個網址、限定管理者更新首頁並將原圖保存在私人 Drive，請參考 [Cloudflare 部署與移轉](./CLOUDFLARE.md)。此版本另使用 Pages Functions、Access 和 KV。
 
 ## 發布到 GitHub Pages
 
