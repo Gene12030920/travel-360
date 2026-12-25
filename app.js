@@ -37,7 +37,7 @@ async function asset(path,signal){
   if(navigator.serviceWorker&&!navigator.serviceWorker.controller){
     const copy=res.clone();
     navigator.serviceWorker.ready.then(async reg=>{
-      await (await caches.open('travel:'+reg.scope+'|v7')).put(path,copy);
+      await (await caches.open('travel:'+reg.scope+'|v8')).put(path,copy);
     }).catch(()=>{});
   }
   return res.blob();
@@ -514,8 +514,14 @@ async function exportSite(e){
 window.onbeforeunload=e=>{if(localFailure||saving||$('#close').disabled){e.preventDefault();e.returnValue=''}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notify('無法啟用離線快取'));
 $('#share').onclick=cloudShare.menu;
+function googleRoute(){
+  if(location.hash==='#google-setup')cloudShare.setup();
+  else if(location.hash==='#google')cloudShare.login();
+  else return false;
+  return true;
+}
 addEventListener('hashchange',()=>{
-  if(location.hash==='#google'&&!cloudShare.guest&&!sharing.guest&&!saving&&trips.length)cloudShare.login();
+  if(!cloudShare.guest&&!sharing.guest&&!saving&&trips.length)googleRoute();
 });
 async function startup(){
   if(cloudShare.guest)return cloudShare.join();
@@ -525,7 +531,7 @@ async function startup(){
     pending=await device.readAlbum('pending');
     if(pending){
       restoreDevice('pending',pending);
-      if(location.hash==='#google')cloudShare.login();
+      googleRoute();
       return;
     }
     local=await device.readAlbum('local');
@@ -537,7 +543,7 @@ async function startup(){
     trips=await (await read('./data/trips.json')).json();
     rebuild(0);
   }
-  if(location.hash==='#google')return cloudShare.login();
+  if(googleRoute())return;
   if(drive.offline){
     modal('開啟旅跡',action('連線 Google Drive 私人相簿',()=>driveLogin(),'primary'),
       action('開啟此裝置的私人快取',()=>{
@@ -583,74 +589,36 @@ async function prepareDrive(e){
 }
 const clientKey='travel360:'+location.pathname+':client';
 function driveLogin(file,publish){
-  const input=element('input');
-  input.placeholder='…apps.googleusercontent.com';
-  input.value=localStorage.getItem(clientKey)||'';
-  const label=element('label','Google OAuth 網頁用戶端 ID');
-  label.append(input);
-  const info=element('small','在 Google Cloud 啟用 Drive API，將 '+location.origin+' 加入已授權的 JavaScript 來源。只填公開用戶端 ID，不要填密鑰。此功能只要求 drive.file 權限，登入後會在這台裝置快取私人相簿。');
-  const help=element('a','查看 Google 登入設定步驟 ↗');
-  help.href='https://github.com/Gene12030920/travel-360#google-drive';
-  help.target='_blank';
-  help.rel='noopener noreferrer';
-  if(publish)info.textContent='只會上傳選取的加密副本，授予知道連結的任何人讀取權限。不會公開私人資料夾。';
-  const start=action(publish?'登入並發布分享檔':file?'登入 Google 並儲存 ZIP':'登入 Google 並開啟相簿',()=>{
-    const id=input.value.trim();
-    if(!/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)){
-      info.textContent='請填寫有效的 Google OAuth 網頁用戶端 ID。';return;
-    }
-    localStorage.setItem(clientKey,id);
-    start.disabled=true;
-    function fail(){
-      start.disabled=false;
-      info.textContent='未確認備份成功。請檢查 Google 授權、網路、雲端容量與是否已有同名檔案。';
-    }
+  return cloudShare.login(async token=>{
+    const info=element('small',file?'準備儲存 ZIP…':'正在讀取 Google Drive…');
+    modal('Google Drive',info);
+    saving=true;
+    $('#close').disabled=true;
     try{
-      google.accounts.oauth2.initTokenClient({
-        client_id:id,scope:'https://www.googleapis.com/auth/drive.file',
-        include_granted_scopes:false,error_callback:fail,
-        callback:async result=>{
-          if(!result.access_token||!panel.open||!start.isConnected)return fail();
-          try{
-            if(publish){await publish(result.access_token,info);return}
-            if(!file){
-              saving=true;
-              $('#close').disabled=true;
-              info.textContent='正在讀取 Google Drive…';
-              let mode;
-              try{mode=await drive.connect(result.access_token)}
-              finally{saving=false;$('#close').disabled=false}
-              if(mode==='open'){
-                if(device.exists('pending'))await device.clear('pending');
-                loadAlbum(drive.list);
-              }
-              if(mode==='new')createPrivate();
-              if(mode==='retry')await syncDrive();
-              if(mode==='cancel')panel.close();
-              return;
-            }
-            const saved=await uploadDrive(file,result.access_token,info);
-            if(!start.isConnected||!panel.open)return;
-            if(!drive.active)dirty=false;
-            const link=element('a','在 Google 雲端硬碟查看備份 ↗');
-            link.href='https://drive.google.com/file/d/'+encodeURIComponent(saved.id)+'/view';
-            link.target='_blank';
-            link.rel='noopener noreferrer';
-            modal('已儲存到 Google 雲端硬碟',element('small',file.name),link);
-          }catch(err){fail();if(!file)info.textContent=err.message}
-        }
-      }).requestAccessToken({prompt:'select_account'});
-    }catch{fail()}
-  },'primary');
-  modal(publish?'發布雲端副本':file?'Google 直接上傳':'連線私人相簿',label,info,help,start);
-  if(!window.google?.accounts?.oauth2){
-    start.disabled=true;
-    const script=element('script');
-    script.src='https://accounts.google.com/gsi/client';
-    script.onload=()=>start.disabled=false;
-    script.onerror=()=>info.textContent='無法載入 Google 登入服務，請檢查網路。';
-    document.head.append(script);
-  }
+      if(publish){await publish(token,info);return}
+      if(file){
+        const saved=await uploadDrive(file,token,info);
+        if(!drive.active)dirty=false;
+        const link=element('a','在 Google 雲端硬碟查看備份 ↗');
+        link.href='https://drive.google.com/file/d/'+encodeURIComponent(saved.id)+'/view';
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        modal('已儲存到 Google 雲端硬碟',element('small',file.name),link);
+        return;
+      }
+      const mode=await drive.connect(token);
+      if(mode==='open'){
+        if(device.exists('pending'))await device.clear('pending');
+        loadAlbum(drive.list);
+      }
+      if(mode==='new')createPrivate();
+      if(mode==='retry'){saving=false;await syncDrive()}
+      if(mode==='cancel')panel.close();
+    }catch(err){
+      modal('Google Drive 尚未完成操作',element('small',err.message||'請檢查網路及 Drive 權限。'),
+        action('重新登入',()=>{cloudShare.logout();driveLogin(file,publish)}));
+    }finally{saving=false;$('#close').disabled=false}
+  });
 }
 async function uploadDrive(file,token,info,folder){
   const auth={Authorization:'Bearer '+token};

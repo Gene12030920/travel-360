@@ -1,5 +1,5 @@
 const prefix='travel:'+self.registration.scope+'|';
-const cacheName=prefix+'v7';
+const cacheName=prefix+'v8';
 const shell=['./','./index.html','./style.css','./app.js','./drive.js','./share.js','./cloud-share.js','./vendor/peerjs.js','./vendor/peerjs.LICENSE','./manifest.json','./icon-192.png','./icon-512.png','./vendor/pannellum.js','./vendor/pannellum.css','./vendor/fflate.js','./vendor/pannellum.LICENSE','./vendor/fflate.LICENSE','./data/trips.json'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const cache=await caches.open(cacheName);

@@ -24,21 +24,21 @@
 
 網站不使用 Cloudflare。公開版保留六張 CC0 示例，登入後的私人照片不會寫進 GitHub。Google Drive 中既有的 ZIP 仍是獨立備份，不會自動解壓或刪除。
 
-### 登入後直接分享
+### 登入與分享
 
-在有照片的裝置開啟[登入 Google 並分享](https://gene12030920.github.io/travel-360/#google)，或按網站右上方的分享按鈕 →「登入 Google 並分享」。
+網站管理者設定完成後，開啟[旅跡 Google 登入](https://gene12030920.github.io/travel-360/#google)，按「登入 Google」並選擇帳號。相簿只要求 drive.file 權限。登入不會自動公開相片。
 
-1. 第一次在這個瀏覽器使用時，展開「如何取得這兩項設定？」。依下方步驟建立網頁用戶端 ID，並在同一專案建立只允許本網站和 Drive API 的瀏覽器金鑰。按「儲存設定並登入 Google」。登入視窗只由 Google 提供，請勿在相簿填入帳號密碼或 OAuth 用戶端密鑰。
-2. 設定完成後按「登入 Google」，選擇帳號。確認畫面顯示的分享帳號，勾選目前相簿中的照片，按「發布至 Google Drive 並取得連結」。登入本身不會上傳，也不會切換私人相簿。若要分享只存在雲端的私人相簿，請先從鉛筆選單連線並開啟該相簿。
-3. 網站新增獨立加密檔，開放該檔的連結檢視權，驗證後可直接複製連結。觀看者免登入。權杖只存在目前分頁，過期後重新登入。選單中的「登出分享帳號」結束本分頁的分享登入，不會登出裝置上的 Google 帳號，亦不影響另外連線的私人相簿。
-4. 若要變更首次設定，按分享按鈕 →「修改 Google 設定」。每個瀏覽器環境需個別設定，請在原先儲存照片的瀏覽器內操作。
+- 選擇「開啟私人雲端相簿」即可連線私人相簿，不需要瀏覽器 API 金鑰。亦可從鉛筆選單連線。
+- 如已啟用免登入觀看，登入後可直接勾選場景，按「發布至 Google Drive 並取得連結」。未啟用時，管理者可在「設定長期分享」中完成這項設定。訪客可直接開啟收到的觀看連結。
+- 分享登入權杖僅在分頁記憶體中使用。若也連線了私人相簿，請從鉛筆選單「登出並清除此裝置的私人快取」一併結束連線。
+- 管理者可將公開網頁用戶端 ID 填入 index.html 的 travel-google-client meta 欄位，一次部署即可讓不同裝置使用。另可在 travel-drive-browser 提供已限制網站及 Drive API 的瀏覽器金鑰。網站原始碼公開，切勿填入秘密或未限制的憑證。若只在[管理者設定](https://gene12030920.github.io/travel-360/#google-setup)輸入，設定只會留在該瀏覽器。
 
 ### 首次設定
 
 1. 在 [Google Cloud](https://console.cloud.google.com/) 建立或選取專案，啟用 [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com)。
 2. 在 [Google Auth Platform](https://console.cloud.google.com/auth/overview) 設定品牌名稱、支援信箱與聯絡信箱。個人帳號選 External，測試模式下在 Audience 的 Test users 加入自己的 Google 帳號。Data Access 加入 https://www.googleapis.com/auth/drive.file 權限。
 3. 在 [Clients](https://console.cloud.google.com/auth/clients) 建立「網頁應用程式」OAuth 用戶端。已授權的 JavaScript 來源填入 `https://gene12030920.github.io`，不含 /travel-360/。若自行部署，改為自己網站的來源。
-4. 在相簿按鉛筆 → 連線 Google Drive 私人相簿，填入以 .apps.googleusercontent.com 結尾的公開用戶端 ID，再登入。不要輸入密鑰、密碼或權杖。ID 只需在每台裝置的瀏覽器填一次，授權權杖只在本次分頁記憶體裡使用。
+4. 在管理者設定輸入以 .apps.googleusercontent.com 結尾的公開用戶端 ID，儲存並登入。不要輸入密鑰、密碼或權杖。ID 只需在每台裝置的瀏覽器填一次，授權權杖只在本次分頁記憶體裡使用。
 5. 選擇「從第一張私人照片開始」，或明確選擇同步目前所有足跡。若已有舊版 ZIP，可選擇從 ZIP 還原，再按鉛筆 → 立即同步。第一次同步將建立「旅跡 360° 私人相簿」資料夾，內含原圖、縮圖、預覽、特寫和 trips.json。請保留此資料夾的私人權限。
 
 ### 同步和離線
