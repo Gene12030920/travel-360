@@ -1,0 +1,13 @@
+{
+  "name": "travel-360",
+  "main": "server/direct.js",
+  "compatibility_date": "2025-10-01",
+  "keep_vars": true,
+  "build": { "command": "npm run build" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/admin", "/admin/*", "/gallery/*"]
+  },
+  "kv_namespaces": [{ "binding": "ALBUM" }]
+}
